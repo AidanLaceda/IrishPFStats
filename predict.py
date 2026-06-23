@@ -10,7 +10,7 @@ Usage:
     python predict.py <liftingcast_url> [--csv path/to/openipf_filtered.csv]
 
 Example:
-    python predict.py https://liftingcast.com/meets/mafi8j8fo9ns/results
+    python predict.py https://liftingcast.com/meets/<meetId>/results
 
 LiftingCast document structure (confirmed by network inspection):
     Lifter docs   — have: name, gender, divisions[], bodyWeight, lot

@@ -1,13 +1,13 @@
 """
 refresh_data.py
 ----------------
-Downloads the latest OpenIPF dataset, extracts it, filters it down to Irish
+Downloads the latest OpenIPF dataset, extracts it, filters it down to IrishPF
 lifters BEFORE anything touches pandas, drop duplicates and drop a few unused columns.
 
 This is the only script that touches the large raw file. The dashboard
 (app.py) only ever reads the small, already-clean data/filtered_data.csv.
 
-Filter kept (same logic as download_and_filter_openipf.py):
+Filter for lifters according to these parameters:
     Federation == "IrishPF"
     OR (Country == "Ireland" AND Federation in ("EPF", "IPF"))
 
@@ -17,7 +17,7 @@ Why filter before pandas:
     ever sees is that small filtered file, so there's no risk of a million
     row monster being mishandled by read_csv.
 
-Intended to run once every 24 hours via a scheduled task (see README).
+Intended to run once every 24 hours via a scheduled task.
 
 Usage:
     python refresh_data.py
@@ -43,12 +43,11 @@ RAW_CSV_NAME = "openipf_raw.csv"
 FILTERED_CSV_NAME = "openipf_filtered.csv"
 
 # This is the file app.py reads. Cleaned = filtered + deduped + columns dropped,
-# matching the steps done manually in IrishPFStats.ipynb.
 CLEANED_CSV_NAME = "filtered_data.csv"
 
 ALLOWED_FEDERATIONS_WITH_COUNTRY_CHECK = ("EPF", "IPF")
 
-# Same drop list as the "Dataset Evaluation" section of IrishPFStats.ipynb
+# List of columns to drop
 COLUMNS_TO_DROP = ["Squat4Kg", "Bench4Kg", "Deadlift4Kg", "State", "Tested", 
                    "ParentFederation", "MeetCountry", "MeetState", "Sanctioned"]
 
@@ -111,11 +110,9 @@ def filter_csv(source_path: Path, dest_path: Path) -> tuple[int, int]:
 
 def clean_filtered_csv(filtered_path: Path, cleaned_path: Path) -> None:
     """
-    Mirrors the cleanup cells in IrishPFStats.ipynb:
       - drop exact duplicate rows
       - drop a handful of columns the dashboard doesn't need
-    This is the only step where pandas touches the data, and by this point
-    it's already small (thousands of rows, not millions).
+    This is the only step where pandas touches the data.
     """
     df = pd.read_csv(filtered_path)
     before = len(df)
