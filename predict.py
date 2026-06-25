@@ -239,10 +239,11 @@ def load_history(csv_path: Path) -> pd.DataFrame:
 def normalise_name(name: str) -> str:
     """
     Lower-case, strip accents (é→e, á→a), remove non-alpha, collapse spaces.
-    Handles names like Lorcán, Séan that may appear with or without accents
-    across LiftingCast entries and OpenIPF records.
+    Also strips any OpenIPF disambiguation suffix (#1, #2, etc.)
     """
     name = name.lower().strip()
+    # Strip OpenIPF #N suffix before any other processing
+    name = re.sub(r"\s*#\d+\s*$", "", name)
     # Decompose accented characters (NFD) then drop combining marks
     name = unicodedata.normalize("NFD", name)
     name = "".join(c for c in name if unicodedata.category(c) != "Mn")
@@ -258,7 +259,11 @@ def best_total_for_lifter(
 ) -> dict | None:
     """
     Find the best TotalKg result for a lifter in the given event type.
-    Returns a result dict or None if not found.
+
+    Handles the OpenIPF #N disambiguation suffix.
+    We match all variants (by normalising both sides, which
+    strips the suffix) and return the best total across all of them.
+    Returns a result dict or None if no history is found.
     """
     norm = normalise_name(name)
     mask = history["Name"].apply(lambda n: normalise_name(str(n)) == norm)
@@ -276,7 +281,16 @@ def best_total_for_lifter(
     if df.empty:
         return None
 
+    # If multiple #N variants matched, take the row with the highest total.
+    # This means we predict the best-case performance across all same-name
+    # lifters, which is a reasonable default when identity is ambiguous.
     best = df.loc[df["TotalKg"].idxmax()]
+
+    # Count how many distinct #N variants contributed to the match so we can
+    # surface a warning if there were multiple — the caller may want to flag it.
+    raw_names = history.loc[mask, "Name"].unique()
+    n_variants = len(raw_names)
+
     return {
         "TotalKg":         best["TotalKg"],
         "Goodlift":        best.get("Goodlift",        None),
@@ -286,6 +300,8 @@ def best_total_for_lifter(
         "WeightClassKg":   best.get("WeightClassKg",   ""),
         "Equipment":       best.get("Equipment",       ""),
         "Date":            best.get("Date",            None),
+        "n_variants":      n_variants,   # >1 means ambiguous match
+        "matched_names":   list(raw_names),
     }
 
 
@@ -318,6 +334,9 @@ def build_predictions(lifters: list[dict], history: pd.DataFrame) -> dict:
             "history_weight_class": best["WeightClassKg"]   if best else None,
             "last_comp_date":       best["Date"]            if best else None,
             "is_debut":             best is None,
+            # Ambiguity: >1 means multiple #N variants matched this name
+            "n_variants":           best["n_variants"]      if best else 0,
+            "matched_names":        best["matched_names"]   if best else [],
         })
 
     groups: dict[tuple, list[dict]] = {}
@@ -372,21 +391,24 @@ def print_predictions(groups: dict) -> None:
             print("  (no lifters)")
             continue
 
-        for i, lifter in enumerate(lifters[:3]):
-            medal = MEDALS.get(i, "   ")
+        def _print_lifter_row(lifter: dict, prefix: str) -> None:
             bw = f"  BW {_fmt(lifter['body_weight'])}" if lifter["body_weight"] else ""
+            ambig = ""
+            if lifter.get("n_variants", 0) > 1:
+                variants = ", ".join(lifter["matched_names"])
+                ambig = f"  ⚠ ambiguous ({variants})"
             if lifter["is_debut"]:
-                print(f"  {medal}  {lifter['name']:<30}  ★ Debut — no history{bw}")
+                print(f"{prefix}  {lifter['name']:<30}  ★ Debut — no history{bw}")
             else:
                 date = (
                     lifter["last_comp_date"].strftime("%Y-%m-%d")
                     if pd.notna(lifter["last_comp_date"]) else "?"
                 )
                 print(
-                    f"  {medal}  {lifter['name']:<30}"
+                    f"{prefix}  {lifter['name']:<30}"
                     f"  Total {_fmt(lifter['predicted_total']):<8}"
                     f"  GL {_fmt(lifter['predicted_goodlift']):<7}"
-                    f"{bw}"
+                    f"{bw}{ambig}"
                 )
                 print(
                     f"       {'':30}"
@@ -395,12 +417,19 @@ def print_predictions(groups: dict) -> None:
                     f"  D {_fmt(lifter['best_deadlift'])}"
                     f"  (best as of {date})"
                 )
+                if ambig:
+                    print(
+                        f"       {'':30}"
+                        f"  Predicted from best total across all same-name variants."
+                    )
+
+        for i, lifter in enumerate(lifters[:3]):
+            _print_lifter_row(lifter, prefix=f"  {MEDALS.get(i, '   ')}")
 
         if len(known) > 3:
             print(f"\n  Other entrants:")
             for lifter in known[3:]:
-                bw = f"  BW {_fmt(lifter['body_weight'])}" if lifter["body_weight"] else ""
-                print(f"    {lifter['name']:<32}  Total {_fmt(lifter['predicted_total'])}{bw}")
+                _print_lifter_row(lifter, prefix="   ")
 
         if debuts:
             print(f"\n  Debuts (no OpenIPF history):")
