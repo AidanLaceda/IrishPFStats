@@ -1,9 +1,3 @@
-WeightClass M,Total M,Weight Class F,Total F
-59,435,47,255
-66,480,52,280
-74,520,57,292.5
-83,560,63,317.5
-93,595,69,345
-105,640,76,355
-120,630,84,362.5
-120+,610,84+,360
+version https://git-lfs.github.com/spec/v1
+oid sha256:20939b51e2278580ac15010116eb5a5871f07bb37df7e7d1ce36aae6856451d3
+size 168
