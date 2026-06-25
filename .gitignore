@@ -1,2 +1,5 @@
 /data/filtered_data.csv
 /data/openipf_filtered.csv
+venv/
+__pycache__/
+*.pyc
